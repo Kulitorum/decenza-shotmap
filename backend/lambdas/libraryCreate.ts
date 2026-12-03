@@ -1,8 +1,8 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { randomUUID, createHash } from 'crypto';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { validateLibraryEntryInput } from '../shared/validate.js';
-import { putLibraryEntry, checkRateLimitCustom, queryLibraryByDataHash } from '../shared/dynamo.js';
+import { putLibraryEntry, checkRateLimitCustom, queryLibraryByDataHash } from '../shared/db.js';
+import { putThumbnail } from '../shared/storage.js';
 import type { LibraryEntryRecord } from '../shared/types.js';
 
 const CORS_HEADERS = {
@@ -12,8 +12,6 @@ const CORS_HEADERS = {
   'Content-Type': 'application/json',
 };
 
-const s3 = new S3Client({});
-const WEBSITE_BUCKET = process.env.WEBSITE_BUCKET || '';
 const THUMBNAIL_URL_PREFIX = process.env.THUMBNAIL_URL_PREFIX || 'https://decenza.coffee/library/thumbnails';
 const UPLOAD_RATE_LIMIT = 20;
 const MAX_THUMBNAIL_SIZE = 500 * 1024;
@@ -231,31 +229,19 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
 
   await putLibraryEntry(record);
 
-  // Upload thumbnails to S3 if present
+  // Store thumbnails if present (served by Caddy with Cache-Control: public, max-age=3600)
   const uploads: Promise<unknown>[] = [];
-  if (thumbnailFullBuffer && WEBSITE_BUCKET) {
-    uploads.push(s3.send(new PutObjectCommand({
-      Bucket: WEBSITE_BUCKET,
-      Key: `library/thumbnails/${id}_full.png`,
-      Body: thumbnailFullBuffer,
-      ContentType: 'image/png',
-      CacheControl: 'public, max-age=3600',
-    })));
+  if (thumbnailFullBuffer) {
+    uploads.push(putThumbnail(id, 'full', thumbnailFullBuffer));
   }
-  if (thumbnailCompactBuffer && WEBSITE_BUCKET) {
-    uploads.push(s3.send(new PutObjectCommand({
-      Bucket: WEBSITE_BUCKET,
-      Key: `library/thumbnails/${id}_compact.png`,
-      Body: thumbnailCompactBuffer,
-      ContentType: 'image/png',
-      CacheControl: 'public, max-age=3600',
-    })));
+  if (thumbnailCompactBuffer) {
+    uploads.push(putThumbnail(id, 'compact', thumbnailCompactBuffer));
   }
   if (uploads.length > 0) {
     try {
       await Promise.all(uploads);
     } catch (err) {
-      console.error('Failed to upload thumbnails to S3:', err);
+      console.error('Failed to store thumbnails:', err);
     }
   }
 

@@ -1,5 +1,6 @@
 import type { APIGatewayProxyWebsocketEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { deleteConnection } from '../shared/dynamo.js';
+import { deleteConnection, getConnection } from '../shared/db.js';
+import { announceControllers } from '../shared/broadcast.js';
 
 export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<APIGatewayProxyResultV2> {
   const connectionId = event.requestContext.connectionId;
@@ -7,7 +8,11 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
   console.log(`WebSocket disconnect: ${connectionId}`);
 
   try {
+    const conn = await getConnection(connectionId);
     await deleteConnection(connectionId);
+    if (conn?.role === 'controller' && conn.device_id) {
+      await announceControllers(conn.device_id);
+    }
     return { statusCode: 200, body: 'Disconnected' };
   } catch (error) {
     console.error('Failed to delete connection:', error);

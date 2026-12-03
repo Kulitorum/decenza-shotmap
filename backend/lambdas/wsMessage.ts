@@ -1,8 +1,8 @@
 import type { APIGatewayProxyWebsocketEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { createHash, randomUUID } from 'crypto';
 import { validateWsMessage } from '../shared/validate.js';
-import { putConnection, updateConnectionTtl, putConnectionWithDevice, getConnectionsByDeviceId, getConnection, putFcmToken, getDeviceState, putDeviceState, getFcmTokensByDevice, deleteFcmToken } from '../shared/dynamo.js';
-import { sendToConnection, sendBinaryToConnection } from '../shared/broadcast.js';
+import { putConnection, updateConnectionTtl, putConnectionWithDevice, getConnectionsByDeviceId, getConnection, putFcmToken, getDeviceState, putDeviceState, getFcmTokensByDevice, deleteFcmToken } from '../shared/db.js';
+import { sendToConnection, relayBinary, announceControllers } from '../shared/broadcast.js';
 import { sendFcmMessage } from '../shared/fcm.js';
 
 export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<APIGatewayProxyResultV2> {
@@ -61,6 +61,11 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
         role: message.role,
       });
       console.log(`Relay register: ${message.role} for device ${message.device_id}`);
+      if (message.role === 'device') {
+        await announceControllers(message.device_id, connectionId);
+      } else {
+        await announceControllers(message.device_id);
+      }
       break;
     }
 

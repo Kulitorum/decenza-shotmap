@@ -1,7 +1,7 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { randomUUID } from 'crypto';
 import { validateShotInput } from '../shared/validate.js';
-import { putRawShot, incrementAggregate, checkIdempotencyKey, setIdempotencyKey } from '../shared/dynamo.js';
+import { putRawShot, incrementAggregate, checkIdempotencyKey, setIdempotencyKey } from '../shared/db.js';
 import { resolveCity } from '../shared/cities.js';
 import { broadcastShot } from '../shared/broadcast.js';
 import type { ShotResponse, ShotBroadcast } from '../shared/types.js';

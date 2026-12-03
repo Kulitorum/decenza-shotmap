@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { incrementLibraryDownloads } from '../shared/dynamo.js';
+import { incrementLibraryDownloads } from '../shared/db.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.CORS_ORIGIN || '*',

@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { validateCrashReportInput } from '../shared/validate.js';
-import { checkRateLimit } from '../shared/dynamo.js';
+import { checkRateLimit } from '../shared/db.js';
 import type { CrashReportResponse } from '../shared/types.js';
 
 const CORS_HEADERS = {

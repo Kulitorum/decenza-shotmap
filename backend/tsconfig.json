@@ -19,6 +19,6 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["lambdas/**/*", "shared/**/*"],
+  "include": ["lambdas/**/*", "shared/**/*", "server/**/*"],
   "exclude": ["node_modules", "dist"]
 }

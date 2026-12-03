@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { getShotsByDay } from '../shared/dynamo.js';
+import { getShotsByDay } from '../shared/db.js';
 import type { StatsResponse } from '../shared/types.js';
 
 const CORS_HEADERS = {

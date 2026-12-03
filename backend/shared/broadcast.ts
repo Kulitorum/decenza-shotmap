@@ -1,24 +1,19 @@
-import {
-  ApiGatewayManagementApiClient,
-  PostToConnectionCommand,
-  GoneException,
-} from '@aws-sdk/client-apigatewaymanagementapi';
-import { getAllConnections, deleteConnection, getConnection, getConnectionsByDeviceId } from './dynamo.js';
+import { getAllConnections, getConnection, getConnectionsByDeviceId, getSocket } from './connections.js';
 import type { ShotBroadcast, WsConnection } from './types.js';
 
-let apiClient: ApiGatewayManagementApiClient | null = null;
+const OPEN = 1;
 
-function getApiClient(): ApiGatewayManagementApiClient {
-  if (!apiClient) {
-    const endpoint = process.env.WEBSOCKET_API_ENDPOINT;
-    if (!endpoint) {
-      throw new Error('WEBSOCKET_API_ENDPOINT not configured');
-    }
-    apiClient = new ApiGatewayManagementApiClient({
-      endpoint,
-    });
+function send(connectionId: string, data: string | Buffer): Promise<boolean> {
+  const socket = getSocket(connectionId);
+  if (!socket || socket.readyState !== OPEN) {
+    return Promise.resolve(false);
   }
-  return apiClient;
+  return new Promise(resolve => {
+    socket.send(data, err => {
+      if (err) console.error(`Failed to send to ${connectionId}:`, err);
+      resolve(!err);
+    });
+  });
 }
 
 /** Broadcast a shot event to all connected WebSocket clients */
@@ -28,69 +23,26 @@ export async function broadcastShot(shot: ShotBroadcast): Promise<{
   stale: number;
 }> {
   const connections = await getAllConnections();
-  const client = getApiClient();
   const message = JSON.stringify(shot);
 
   let sent = 0;
   let failed = 0;
-  let stale = 0;
 
-  const results = await Promise.allSettled(
-    connections.map(async (conn: WsConnection) => {
-      // Check filters
-      if (conn.filters?.country_code && shot.country_code !== conn.filters.country_code) {
-        return 'filtered';
-      }
-
-      try {
-        await client.send(new PostToConnectionCommand({
-          ConnectionId: conn.connection_id,
-          Data: Buffer.from(message),
-        }));
-        return 'sent';
-      } catch (error) {
-        if (error instanceof GoneException) {
-          // Connection is stale, clean it up
-          await deleteConnection(conn.connection_id);
-          return 'stale';
-        }
-        console.error(`Failed to send to ${conn.connection_id}:`, error);
-        return 'failed';
-      }
-    })
-  );
-
-  for (const result of results) {
-    if (result.status === 'fulfilled') {
-      switch (result.value) {
-        case 'sent': sent++; break;
-        case 'failed': failed++; break;
-        case 'stale': stale++; break;
-      }
-    } else {
-      failed++;
+  await Promise.all(connections.map(async (conn: WsConnection) => {
+    // Check filters
+    if (conn.filters?.country_code && shot.country_code !== conn.filters.country_code) {
+      return;
     }
-  }
+    if (await send(conn.connection_id, message)) sent++; else failed++;
+  }));
 
-  return { sent, failed, stale };
+  // Closed sockets drop their record on close, so there is nothing stale to clean up.
+  return { sent, failed, stale: 0 };
 }
 
 /** Send a message to a specific connection */
 export async function sendToConnection(connectionId: string, message: unknown): Promise<boolean> {
-  const client = getApiClient();
-  try {
-    await client.send(new PostToConnectionCommand({
-      ConnectionId: connectionId,
-      Data: Buffer.from(JSON.stringify(message)),
-    }));
-    return true;
-  } catch (error) {
-    if (error instanceof GoneException) {
-      await deleteConnection(connectionId);
-    }
-    console.error(`Failed to send to ${connectionId}:`, error);
-    return false;
-  }
+  return send(connectionId, JSON.stringify(message));
 }
 
 /** Relay a binary WebSocket frame to the paired device/controller */
@@ -115,18 +67,18 @@ export async function relayBinary(senderConnectionId: string, binaryData: Buffer
 
 /** Send binary data to a specific connection */
 export async function sendBinaryToConnection(connectionId: string, data: Buffer): Promise<boolean> {
-  const client = getApiClient();
-  try {
-    await client.send(new PostToConnectionCommand({
-      ConnectionId: connectionId,
-      Data: data,
-    }));
-    return true;
-  } catch (error) {
-    if (error instanceof GoneException) {
-      await deleteConnection(connectionId);
-    }
-    console.error(`Failed to send binary to ${connectionId}:`, error);
-    return false;
-  }
+  return send(connectionId, data);
+}
+
+/**
+ * Tell a device's tablet connection(s) how many phones watch it. The Decenza
+ * tablet stops its periodic status push while the count is 0 (still pushing
+ * isAwake changes); a tablet that predates this ignores the message.
+ */
+export async function announceControllers(deviceId: string, toConnectionId?: string): Promise<void> {
+  const count = (await getConnectionsByDeviceId(deviceId, 'controller')).length;
+  const targets = toConnectionId
+    ? [toConnectionId]
+    : (await getConnectionsByDeviceId(deviceId, 'device')).map(c => c.connection_id);
+  await Promise.all(targets.map(id => sendToConnection(id, { type: 'controllers', count })));
 }

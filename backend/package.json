@@ -4,24 +4,18 @@
   "type": "module",
   "scripts": {
     "build": "node esbuild.config.js",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint . --ext .ts",
-    "seed-cities": "npx tsx scripts/seed_cities.ts"
+    "start": "node --disable-warning=ExperimentalWarning dist/server.mjs",
+    "test": "node test/smoke.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-apigatewaymanagementapi": "^3.540.0",
-    "@aws-sdk/client-dynamodb": "^3.540.0",
-    "@aws-sdk/client-s3": "^3.965.0",
-    "@aws-sdk/lib-dynamodb": "^3.540.0",
-    "@aws-sdk/s3-request-presigner": "^3.985.0",
+    "ws": "^8.18.3",
     "zod": "^3.22.4"
-  },
-  "overrides": {
-    "fast-xml-parser": ">=5.5.7"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.136",
-    "@types/node": "^22.0.0",
+    "@types/node": "^22.19.1",
+    "@types/ws": "^8.18.1",
     "esbuild": "^0.25.0",
     "typescript": "^5.4.3"
   }

@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { validateLibraryFlagInput } from '../shared/validate.js';
-import { getLibraryEntry, incrementLibraryFlags, checkRateLimitCustom } from '../shared/dynamo.js';
+import { getLibraryEntry, incrementLibraryFlags, checkRateLimitCustom } from '../shared/db.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.CORS_ORIGIN || '*',
