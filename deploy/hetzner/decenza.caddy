@@ -1,0 +1,46 @@
+# Decenza only. Import from /etc/caddy/Caddyfile on plc-community after
+# preserving the existing configuration and validating the complete Caddyfile.
+# DNS A/AAAA for each name -> 49.13.222.98 / 2a01:4f8:c17:8f16::1 before TLS works.
+
+(decenza_security_headers) {
+	# Copied from the CloudFront response headers policy (infra/s3_cloudfront.tf).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		X-XSS-Protection "1; mode=block"
+		Referrer-Policy strict-origin-when-cross-origin
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self' https://api.decenza.coffee wss://ws.decenza.coffee https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.arcgisonline.com https://demotiles.maplibre.org https://tile.openstreetmap.org; font-src 'self' https://demotiles.maplibre.org; worker-src 'self' blob:; frame-ancestors 'none';"
+	}
+}
+
+decenza.coffee, www.decenza.coffee {
+	import decenza_security_headers
+	encode zstd gzip
+
+	# Written every minute by the backend (exportShots).
+	handle /api/shots-latest.json {
+		root * /opt/decenza/public
+		header Cache-Control "public, max-age=30"
+		file_server
+	}
+	handle /library/thumbnails/* {
+		root * /opt/decenza/public
+		header Cache-Control "public, max-age=3600"
+		file_server
+	}
+
+	# React SPA; unknown paths fall back to index.html as CloudFront's 403/404 rule did.
+	handle {
+		root * /opt/decenza/web/current
+		@index path / /index.html
+		header @index Cache-Control "public, max-age=60"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Same process serves the REST API and the WebSocket endpoint on any path.
+api.decenza.coffee, ws.decenza.coffee {
+	reverse_proxy 127.0.0.1:8098
+}

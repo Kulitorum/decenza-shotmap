@@ -5,7 +5,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 
 const DATA_DIR = process.env.DATA_DIR || './data';
-export const PUBLIC_DIR = join(DATA_DIR, 'public');
+export const PUBLIC_DIR = process.env.PUBLIC_DIR || join(DATA_DIR, 'public');
 export const TRANSLATIONS_DIR = join(DATA_DIR, 'translations');
 
 /** Write via a temp file and rename, so a reader never sees a partial file. */

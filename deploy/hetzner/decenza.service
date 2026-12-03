@@ -1,0 +1,38 @@
+[Unit]
+Description=Decenza backend (api.decenza.coffee, ws.decenza.coffee)
+After=network.target
+
+[Service]
+Type=simple
+User=decenza
+Group=decenza
+WorkingDirectory=/opt/decenza/current
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/decenza/current/server.mjs
+# Secrets (GITHUB_PAT, FCM_SERVICE_ACCOUNT_JSON, UPLOAD_SIGNING_KEY): root:decenza 0640.
+EnvironmentFile=/etc/decenza/service.env
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8098
+Environment=DATA_DIR=/opt/decenza/data PUBLIC_DIR=/opt/decenza/public
+# Public files must stay readable by Caddy through the setgid caddy group on PUBLIC_DIR.
+UMask=0027
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/opt/decenza/data /opt/decenza/public
+MemoryHigh=192M
+MemoryMax=384M
+TasksMax=64
+CPUWeight=50
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
