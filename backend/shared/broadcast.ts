@@ -29,6 +29,10 @@ export async function broadcastShot(shot: ShotBroadcast): Promise<{
   let failed = 0;
 
   await Promise.all(connections.map(async (conn: WsConnection) => {
+    // Tablets and phones (relay roles) never read shots; only the website's map does.
+    if (conn.role) {
+      return;
+    }
     // Check filters
     if (conn.filters?.country_code && shot.country_code !== conn.filters.country_code) {
       return;

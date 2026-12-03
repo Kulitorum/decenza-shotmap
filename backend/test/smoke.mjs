@@ -188,6 +188,12 @@ try {
     phone.send({ action: 'register', device_id: 'dev-1', role: 'controller', pairing_token: 'tok' });
     await phone.waitFor(m => m.type === 'registered', 'phone registered');
 
+    const shotsBefore = feed.count(m => m.type === 'shot');
+    const shotRes = await http('POST', '/v1/shots', { body: { ...shot, idempotency_key: 'smoke-2' } });
+    assert.equal(shotRes.status, 200, shotRes.text);
+    await feed.waitFor(() => feed.count(m => m.type === 'shot') > shotsBefore, 'second shot on the map feed');
+    assert.equal(tablet.count(m => m.type === 'shot') + phone.count(m => m.type === 'shot'), 0, 'relay clients got a shot');
+
     phone.send({ action: 'command', device_id: 'dev-1', pairing_token: 'tok', command: 'status' });
     const cmd = await tablet.waitFor(m => m.type === 'relay_command', 'relay_command at tablet');
     assert.equal(cmd.command, 'status');
