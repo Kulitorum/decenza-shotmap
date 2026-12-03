@@ -27,12 +27,14 @@ stay backward-compatible — installed apps depend on them. Do not break this.
 
 **Progress / where to resume:**
 - ✅ Migration plan + decisions — done (`docs/HETZNER_MIGRATION.md`).
-- ⬜ **Phase 2 (next) — build the new backend** on a branch: `shared/db.ts` (SQLite) · Node
+- ✅ **Live on Hetzner since 2026-12-03 14:04 UTC** (DNS switched; see `C:/CODE/Hetzner/runbooks/DECENZA.md`).
+  Remaining: nightly SQLite backup; decommission AWS after the rollback window.
+- ✅ Phase 2 — build the new backend on a branch: `shared/db.ts` (SQLite) · Node
   HTTP app mapping `infra/api_gateway.tf` routes 1:1 (CORS, multipart library upload, raw-PNG
   thumbnail PUT) · `ws` server with an **in-process connection `Map`** (port `lambdas/wsMessage.ts`
   + `shared/broadcast.ts`) plus the `controllers` presence message · disk-backed
   thumbnails/translations · in-process 1-minute screensaver export.
-- ⬜ Phases 1/3–5 — server setup, staging, cutover on `plc-community` (SSH from this PC
+- ✅ Phases 1/3–5 — server setup and cutover (no staging hostname, by user choice) on `plc-community` (SSH from this PC
   already works; see `C:/CODE/Hetzner`). DNS stays in Route 53 (profile `decenza`).
 
 ---

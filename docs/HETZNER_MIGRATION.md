@@ -1,6 +1,7 @@
 # Hetzner Migration Plan (AWS → Hetzner `plc-community`)
 
-Status: **Plan revised 2026-12-03; decisions locked (§9). No code/infra built yet.**
+Status: **Cut over 2026-12-03 14:04 UTC — live on `plc-community`.** AWS kept idle for rollback
+(Phase 7 pending). Server operations: `C:/CODE/Hetzner/runbooks/DECENZA.md`.
 Replaces the 2026-06-12 draft (new VM, PostgreSQL, Docker, Cloudflare), which predated
 the FCM / device-state features and was never started.
 
