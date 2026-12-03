@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
-import { deleteLibraryEntry, logLibraryDeletion } from '../shared/dynamo.js';
+import { deleteLibraryEntry, logLibraryDeletion } from '../shared/db.js';
+import { deleteThumbnails } from '../shared/storage.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.CORS_ORIGIN || '*',
@@ -9,8 +9,6 @@ const CORS_HEADERS = {
   'Content-Type': 'application/json',
 };
 
-const s3 = new S3Client({});
-const WEBSITE_BUCKET = process.env.WEBSITE_BUCKET || '';
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
   if (event.requestContext.http.method === 'OPTIONS') {
@@ -48,13 +46,8 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
     // Log deletion for incremental sync
     await logLibraryDeletion(id);
 
-    // Fire-and-forget: delete thumbnails from S3
-    if (WEBSITE_BUCKET) {
-      Promise.all([
-        s3.send(new DeleteObjectCommand({ Bucket: WEBSITE_BUCKET, Key: `library/thumbnails/${id}_full.png` })),
-        s3.send(new DeleteObjectCommand({ Bucket: WEBSITE_BUCKET, Key: `library/thumbnails/${id}_compact.png` })),
-      ]).catch(err => console.error('Failed to delete thumbnails from S3:', err));
-    }
+    // Fire-and-forget: delete thumbnails
+    deleteThumbnails(id).catch(err => console.error('Failed to delete thumbnails:', err));
 
     return {
       statusCode: 200,

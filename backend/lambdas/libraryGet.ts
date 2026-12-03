@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { getLibraryEntry } from '../shared/dynamo.js';
+import { getLibraryEntry } from '../shared/db.js';
 import type { LibraryEntryResponse } from '../shared/types.js';
 
 const CORS_HEADERS = {

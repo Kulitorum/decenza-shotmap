@@ -16,7 +16,7 @@
  * containing ~44,000 cities with population > 15,000
  */
 
-import { lookupCity } from './dynamo.js';
+import { lookupCity } from './db.js';
 import type { CityEntry } from './types.js';
 
 export interface ResolvedCity {

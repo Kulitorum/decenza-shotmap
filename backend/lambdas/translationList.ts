@@ -1,5 +1,7 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { S3Client, ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
+import { readFile } from 'fs/promises';
+import { basename } from 'path';
+import { listTranslationFiles } from '../shared/storage.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.CORS_ORIGIN || '*',
@@ -9,8 +11,6 @@ const CORS_HEADERS = {
   'Cache-Control': 'max-age=60',
 };
 
-const s3 = new S3Client({});
-const TRANSLATIONS_BUCKET = process.env.TRANSLATIONS_BUCKET || '';
 
 interface TranslationMeta {
   language?: string;
@@ -24,26 +24,15 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
   }
 
   try {
-    const listResult = await s3.send(new ListObjectsV2Command({
-      Bucket: TRANSLATIONS_BUCKET,
-      Prefix: 'translations/',
-    }));
-
-    const keys = (listResult.Contents || [])
-      .map(obj => obj.Key!)
-      .filter(key => key.endsWith('.json'));
+    const keys = await listTranslationFiles();
 
     const languages = [];
     for (const key of keys) {
       try {
-        const obj = await s3.send(new GetObjectCommand({
-          Bucket: TRANSLATIONS_BUCKET,
-          Key: key,
-        }));
-        const body = await obj.Body!.transformToString();
+        const body = await readFile(key, 'utf-8');
         const data = JSON.parse(body) as TranslationMeta;
         languages.push({
-          code: data.language || key.replace('translations/', '').replace('.json', ''),
+          code: data.language || basename(key, '.json'),
           name: data.displayName || '',
           nativeName: data.nativeName || '',
         });

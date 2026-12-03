@@ -1,13 +1,5 @@
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-
-const ddbClient = new DynamoDBClient({});
-const docClient = DynamoDBDocumentClient.from(ddbClient);
-const s3Client = new S3Client({});
-
-const SHOTS_RAW_TABLE = process.env.SHOTS_RAW_TABLE!;
-const WEBSITE_BUCKET = process.env.WEBSITE_BUCKET!;
+import { getShotsSince } from '../shared/db.js';
+import { putPublicJson } from '../shared/storage.js';
 
 interface ShotRecord {
   pk: string;
@@ -26,46 +18,10 @@ export async function handler(): Promise<void> {
   const now = Date.now();
   const twentyFourHoursAgo = now - 24 * 60 * 60 * 1000;
 
-  // Query shots from the last 24 hours
-  // Data is partitioned by DAY#YYYY-MM-DD
-  const shots: ShotRecord[] = [];
-  const daysToQuery: string[] = [];
+  const shots = getShotsSince(twentyFourHoursAgo, 1000) as ShotRecord[];
 
-  // Generate day keys for today and yesterday (covers last 24 hours)
-  for (let i = 0; i < 2; i++) {
-    const dayDate = new Date(now - i * 24 * 60 * 60 * 1000);
-    const dayKey = dayDate.toISOString().slice(0, 10); // "2026-01-08"
-    daysToQuery.push(`DAY#${dayKey}`);
-  }
-
-  // Query each day partition in parallel
-  const queries = daysToQuery.map(async (pk) => {
-    try {
-      const result = await docClient.send(new QueryCommand({
-        TableName: SHOTS_RAW_TABLE,
-        KeyConditionExpression: 'pk = :pk',
-        ExpressionAttributeValues: {
-          ':pk': pk,
-        },
-        Limit: 1000, // Cap per day
-      }));
-      return (result.Items || []) as ShotRecord[];
-    } catch (err) {
-      console.error(`Error querying ${pk}:`, err);
-      return [];
-    }
-  });
-
-  const results = await Promise.all(queries);
-  for (const items of results) {
-    shots.push(...items);
-  }
-
-  // Filter to exactly 24 hours and sort by timestamp descending
-  const filteredShots = shots
-    .filter(s => s.ts >= twentyFourHoursAgo)
-    .sort((a, b) => b.ts - a.ts)
-    .slice(0, 1000); // Cap at 1000 shots
+  // Already limited to 24 hours, newest first, capped at 1000 shots
+  const filteredShots = shots;
 
   // Transform to minimal format: just coords and age in minutes
   const publicShots = filteredShots.map(s => ({
@@ -91,14 +47,8 @@ export async function handler(): Promise<void> {
     top_profiles: topProfiles,
   };
 
-  // Write to S3
-  await s3Client.send(new PutObjectCommand({
-    Bucket: WEBSITE_BUCKET,
-    Key: 'api/shots-latest.json',
-    Body: JSON.stringify(output),
-    ContentType: 'application/json',
-    CacheControl: 'public, max-age=30', // 30 second cache
-  }));
+  // Caddy serves this file with Cache-Control: public, max-age=30
+  await putPublicJson('api/shots-latest.json', JSON.stringify(output));
 
-  console.log(`Exported ${publicShots.length} shots to S3`);
+  console.log(`Exported ${publicShots.length} shots`);
 }

@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
+import { getTranslation } from '../shared/storage.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.CORS_ORIGIN || '*',
@@ -9,8 +9,6 @@ const CORS_HEADERS = {
   'Cache-Control': 'max-age=300',
 };
 
-const s3 = new S3Client({});
-const TRANSLATIONS_BUCKET = process.env.TRANSLATIONS_BUCKET || '';
 
 const LANG_CODE_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/i;
 
@@ -29,12 +27,14 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
   }
 
   try {
-    const key = `translations/${code.toLowerCase()}.json`;
-    const obj = await s3.send(new GetObjectCommand({
-      Bucket: TRANSLATIONS_BUCKET,
-      Key: key,
-    }));
-    const body = await obj.Body!.transformToString();
+    const body = await getTranslation(code);
+    if (body === null) {
+      return {
+        statusCode: 404,
+        headers: CORS_HEADERS,
+        body: JSON.stringify({ error: 'Translation not found' }),
+      };
+    }
 
     return {
       statusCode: 200,
@@ -42,13 +42,6 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
       body,
     };
   } catch (error: unknown) {
-    if ((error as { name?: string }).name === 'NoSuchKey') {
-      return {
-        statusCode: 404,
-        headers: CORS_HEADERS,
-        body: JSON.stringify({ error: 'Translation not found' }),
-      };
-    }
     console.error('Failed to get translation:', error);
     return {
       statusCode: 500,

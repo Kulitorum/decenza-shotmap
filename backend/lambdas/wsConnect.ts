@@ -1,5 +1,6 @@
 import type { APIGatewayProxyWebsocketEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { putConnection, putConnectionWithDevice } from '../shared/dynamo.js';
+import { putConnection, putConnectionWithDevice } from '../shared/db.js';
+import { announceControllers } from '../shared/broadcast.js';
 
 export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<APIGatewayProxyResultV2> {
   const connectionId = event.requestContext.connectionId;
@@ -12,6 +13,9 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
   try {
     if (deviceId && role && (role === 'device' || role === 'controller')) {
       await putConnectionWithDevice(connectionId, deviceId, role, '');
+      if (role === 'controller') {
+        await announceControllers(deviceId);
+      }
     } else {
       await putConnection(connectionId);
     }

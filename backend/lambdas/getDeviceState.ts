@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { createHash } from 'crypto';
-import { getDeviceState, getConnectionsByDeviceId } from '../shared/dynamo.js';
+import { getDeviceState, getConnectionsByDeviceId } from '../shared/db.js';
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
   const corsOrigin = process.env.CORS_ORIGIN || '*';

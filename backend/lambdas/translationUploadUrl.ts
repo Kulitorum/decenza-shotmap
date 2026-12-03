@@ -1,7 +1,6 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { checkRateLimitCustom } from '../shared/dynamo.js';
+import { checkRateLimitCustom } from '../shared/db.js';
+import { signTranslationUpload } from './translationUpload.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.CORS_ORIGIN || '*',
@@ -10,8 +9,6 @@ const CORS_HEADERS = {
   'Content-Type': 'application/json',
 };
 
-const s3 = new S3Client({});
-const TRANSLATIONS_BUCKET = process.env.TRANSLATIONS_BUCKET || '';
 
 const LANG_CODE_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/i;
 
@@ -49,12 +46,7 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
 
   try {
     const key = `translations/${lang.toLowerCase()}.json`;
-    const command = new PutObjectCommand({
-      Bucket: TRANSLATIONS_BUCKET,
-      Key: key,
-      ContentType: 'application/json',
-    });
-    const url = await getSignedUrl(s3, command, { expiresIn: 300 });
+    const url = signTranslationUpload(lang.toLowerCase(), 300);
 
     return {
       statusCode: 200,

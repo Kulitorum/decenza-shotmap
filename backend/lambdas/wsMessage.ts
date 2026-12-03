@@ -1,8 +1,8 @@
 import type { APIGatewayProxyWebsocketEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { createHash, randomUUID } from 'crypto';
 import { validateWsMessage } from '../shared/validate.js';
-import { putConnection, updateConnectionTtl, putConnectionWithDevice, getConnectionsByDeviceId, getConnection, putFcmToken, getDeviceState, putDeviceState, getFcmTokensByDevice, deleteFcmToken } from '../shared/dynamo.js';
-import { sendToConnection, sendBinaryToConnection } from '../shared/broadcast.js';
+import { putConnection, updateConnectionTtl, putConnectionWithDevice, getConnectionsByDeviceId, getConnection, putFcmToken, getDeviceState, putDeviceState, getFcmTokensByDevice, deleteFcmToken } from '../shared/db.js';
+import { sendToConnection, relayBinary, announceControllers } from '../shared/broadcast.js';
 import { sendFcmMessage } from '../shared/fcm.js';
 
 export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<APIGatewayProxyResultV2> {
@@ -11,8 +11,7 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
   // Binary frames arrive base64-encoded — relay them without JSON parsing
   if (event.isBase64Encoded) {
     const binaryData = Buffer.from(event.body || '', 'base64');
-    const { sent, failed } = await relayBinary(connectionId, binaryData);
-    console.log(`Binary relay: ${binaryData.length} bytes -> ${sent} sent, ${failed} failed`);
+    await relayBinary(connectionId, binaryData);
     return { statusCode: 200, body: 'OK' };
   }
 
@@ -61,6 +60,11 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
         role: message.role,
       });
       console.log(`Relay register: ${message.role} for device ${message.device_id}`);
+      if (message.role === 'device') {
+        await announceControllers(message.device_id, connectionId);
+      } else {
+        await announceControllers(message.device_id);
+      }
       break;
     }
 
@@ -116,7 +120,6 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
 
     case 'status_push': {
       const conn = await getConnection(connectionId);
-      console.log(`Relay status_push: connectionId=${connectionId} device_id=${conn?.device_id} role=${conn?.role}`);
       if (!conn?.device_id) {
         console.log('Relay status_push: no device_id on connection, dropping');
         break;
@@ -124,9 +127,9 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
 
       // Broadcast to connected controllers (existing behavior)
       const controllers = await getConnectionsByDeviceId(conn.device_id, 'controller');
-      console.log(`Relay status_push: found ${controllers.length} controllers for device ${conn.device_id}`);
+      // Per-message logging is deliberately absent: tablets push every 5 s (journal volume).
       await Promise.all(controllers.map(async ctrl => {
-        const sent = await sendToConnection(ctrl.connection_id, {
+        return sendToConnection(ctrl.connection_id, {
           type: 'relay_status',
           device_id: conn.device_id!,
           state: message.state,
@@ -138,8 +141,6 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
           isAwake: message.isAwake,
           timestamp: new Date().toISOString(),
         });
-        console.log(`Relay status_push: sent to ${ctrl.connection_id} result=${sent}`);
-        return sent;
       }));
 
       // Cache state and send FCM if isAwake changed
@@ -177,7 +178,6 @@ export async function handler(event: APIGatewayProxyWebsocketEventV2): Promise<A
       await Promise.all(targets.map(target =>
         sendToConnection(target.connection_id, { type: 'binary_relay', data: message.data })
       ));
-      console.log(`Binary relay: ${message.data.length} chars -> ${targets.length} targets`);
       break;
     }
 
